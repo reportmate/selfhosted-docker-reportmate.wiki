@@ -1,0 +1,78 @@
+# Configuration
+
+All configuration for the Compose stack lives in a single `.env` file next to
+`docker-compose.yml`. `.env.example` is the template; `.env` itself is
+gitignored.
+
+## Variables read from `.env`
+
+These are the only variables `docker-compose.yml` interpolates. A variable
+written with Compose's `:?` syntax has no default — Compose refuses to start
+and prints the message shown if it is empty or missing.
+
+| Variable | Default | Required | Effect |
+|---|---|---|---|
+| `DB_PASSWORD` | none | Yes | Password for the `reportmate` Postgres role. Used twice: as `POSTGRES_PASSWORD` on `postgres`, and inside the `DATABASE_URL` given to `api`. Changing it after first start does not change the password already stored in the volume. |
+| `API_INTERNAL_SECRET` | none | Yes | Shared secret the dashboard sends to the API to authenticate its own server-side calls. Set on both `api` and `web` from this one value; they must match. |
+| `REPORTMATE_PASSPHRASE` | none | Yes | Passphrase agents present when posting data. Set on both `api` and `web`. The API accepts a comma-separated list here, which is how you rotate without downtime. |
+| `NEXTAUTH_SECRET` | none | Yes | Session-signing secret for the dashboard's NextAuth layer. |
+| `REPORTMATE_TAG` | `latest` | No | Image tag for both `ghcr.io/reportmate/web` and `ghcr.io/reportmate/reportmate-api`. Pin it for reproducible deploys. See [[Upgrading]]. |
+| `DEMO_MODE` | `true` | No | Passed to `web` as `NEXT_PUBLIC_DEMO_MODE`. `true` bypasses sign-in and makes settings read-only. |
+| `PUBLIC_URL` | `http://localhost:3000` | No | The dashboard's public origin. Passed to `api` as `CORS_ORIGINS`, so it decides which browser origin may call the API cross-origin. |
+| `PUBLIC_API_URL` | `http://localhost:8000` | No | The API's public origin. Passed to `web` as `NEXT_PUBLIC_API_BASE_URL` for browser-side calls. |
+
+## Values fixed in the Compose file
+
+These are hard-coded in `docker-compose.yml` and are not driven by `.env`. To
+change one, edit the Compose file.
+
+| Service | Variable | Value | Effect |
+|---|---|---|---|
+| `postgres` | `POSTGRES_DB` | `reportmate` | Database name |
+| `postgres` | `POSTGRES_USER` | `reportmate` | Role name |
+| `api` | `DATABASE_URL` | `postgresql://reportmate:${DB_PASSWORD}@postgres:5432/reportmate` | Assembled from `DB_PASSWORD`; points at the in-network Postgres container |
+| `api` | `DB_SSL` | `"false"` | Disables TLS to Postgres. Correct here — the container-to-container connection has no TLS. |
+| `web` | `NODE_ENV` | `production` | Next.js production runtime |
+| `web` | `API_BASE_URL` | `http://api:8000` | Server-side API base; stays inside the Compose network |
+
+## Enabling real sign-in
+
+Setting `DEMO_MODE=false` alone leaves the dashboard with no identity provider
+configured. The Entra ID variables are read by the dashboard image but are
+**not** present in `.env.example` or in `docker-compose.yml` — you add them to
+the `web` service's `environment:` block (and to `.env`) yourself:
+
+| Variable | Effect |
+|---|---|
+| `AZURE_AD_CLIENT_ID` | Application (client) id of the app registration |
+| `AZURE_AD_CLIENT_SECRET` | Client secret for that registration |
+| `AZURE_AD_TENANT_ID` | Directory (tenant) id |
+| `NEXTAUTH_URL` | The dashboard's own public URL, e.g. `https://reportmate.example.com`. NextAuth builds callback URLs from this, so it must match the redirect URI on the app registration. |
+
+The dashboard image also reads `AUTH_PROVIDERS`, `DEFAULT_AUTH_PROVIDER`,
+`ALLOWED_DOMAINS`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Those are
+outside what this repo configures; see
+[reportmate-app-web](https://github.com/reportmate/reportmate-app-web) for their
+semantics.
+
+## Caveat: `NEXT_PUBLIC_*` is partly baked at build time
+
+Next.js inlines `NEXT_PUBLIC_*` references into the client bundle when the
+image is built, and the published `web` image sets build-time defaults for
+`NEXT_PUBLIC_API_BASE_URL` and `NEXT_PUBLIC_DEMO_MODE`. Setting `PUBLIC_API_URL`
+or `DEMO_MODE` in `.env` reliably changes what server-side code in the container
+sees; it does not rewrite values already compiled into browser bundles. If a
+browser-side call still goes to the wrong host after you change
+`PUBLIC_API_URL`, that is why — front the API at the expected origin with a
+reverse proxy instead of fighting it. See [[TLS and Reverse Proxy]].
+
+## Secret generation
+
+Any long random string works. One per secret:
+
+```
+openssl rand -hex 24
+```
+
+The appliance image does exactly this on first boot when no `.env` is present —
+see [[Appliance Image]].
