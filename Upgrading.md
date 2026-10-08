@@ -3,29 +3,37 @@
 Upgrading this stack means moving both application images to a new tag. The
 schema follows automatically; the API self-applies migrations on startup.
 
-## Pin a tag first
+## Image tags
 
-`REPORTMATE_TAG` defaults to `latest`, which means an unrelated `docker compose
-pull` can move you to a version you did not choose. Pin it in `.env`:
+One variable, `REPORTMATE_TAG`, sets the tag on both `ghcr.io/reportmate/web`
+and `ghcr.io/reportmate/reportmate-api`. It defaults to `latest`. The two images
+are published by different repos with different tag schemes, so the only tag
+both images carry is `latest`:
 
-```
-REPORTMATE_TAG=2026.06.0
-```
+| Image | Published by | Tags |
+|---|---|---|
+| `ghcr.io/reportmate/reportmate-api` | [reportmate-api](https://github.com/reportmate/reportmate-api) CI on every push to `main` and on `v*` tags | `latest` and `main` (default branch), `sha-<full commit>`, and on a `v1.2.3` tag both `1.2.3` and `1.2` |
+| `ghcr.io/reportmate/web` | [reportmate-app-web](https://github.com/reportmate/reportmate-app-web) on a `v*` or `YYYY.MM.DD.HHMM` git tag, or a manual run | the git tag as written (for example `2026.09.16.1139`) and `latest` |
 
-The one tag drives both `ghcr.io/reportmate/web` and
-`ghcr.io/reportmate/reportmate-api`, so the dashboard and API always move
-together. Do not try to split them by hand-editing one image line — the two
-share the `API_INTERNAL_SECRET` contract and are released as a pair.
+`latest` moves at different times on each image: the API's moves with every
+merge to `main`, the dashboard's only when a release tag is pushed. A plain
+`docker compose pull` can therefore move you to versions you did not choose.
 
-Available tags are listed on the packages pages of
-[reportmate-api](https://github.com/reportmate/reportmate-api) and
-[reportmate-app-web](https://github.com/reportmate/reportmate-app-web).
+To pin, replace `${REPORTMATE_TAG:-latest}` on each `image:` line in
+`docker-compose.yml` with a tag that exists for that image, for example
+`ghcr.io/reportmate/reportmate-api:sha-<full commit>` and
+`ghcr.io/reportmate/web:2026.09.16.1139`. Pick a dashboard release and an API
+build from the same period; the two share the `API_INTERNAL_SECRET` contract
+and the API's `/api/v1/` routes.
+
+The tags that exist are listed on each repo's Packages page.
 
 ## The upgrade
 
 1. Take a database dump. See [[Backup and Restore]] — the API migrates the
    schema forward on startup and there is no downgrade path.
-2. Edit `REPORTMATE_TAG` in `.env` to the new tag.
+2. Change the image tags (`REPORTMATE_TAG` in `.env`, or the pinned tags in
+   `docker-compose.yml`) to the new versions.
 3. Pull the new images:
 
 ```
@@ -64,7 +72,7 @@ docker compose logs -f api
 
 ## Rolling back
 
-Set `REPORTMATE_TAG` back to the previous tag and repeat `pull` and `up -d`.
+Set the image tags back to the previous versions and repeat `pull` and `up -d`.
 This works only if the newer version applied no migration the older code cannot
 read. If the release notes mention a schema change, roll back by restoring the
 dump you took in step 1 instead.
@@ -87,5 +95,5 @@ running `up -d` beside it:
 sudo systemctl restart reportmate.service
 ```
 
-Alternatively, build a fresh image with `-var reportmate_tag=<new>` and restore
-your dump into it. See [[Appliance Image]].
+Alternatively, build a fresh image from a checkout whose image tags point at
+the new versions and restore your dump into it. See [[Appliance Image]].

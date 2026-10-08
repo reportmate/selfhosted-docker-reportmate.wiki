@@ -16,7 +16,7 @@ and prints the message shown if it is empty or missing.
 | `API_INTERNAL_SECRET` | none | Yes | Shared secret the dashboard sends to the API to authenticate its own server-side calls. Set on both `api` and `web` from this one value; they must match. |
 | `REPORTMATE_PASSPHRASE` | none | Yes | Passphrase agents present when posting data. Set on both `api` and `web`. The API accepts a comma-separated list here, which is how you rotate without downtime. |
 | `NEXTAUTH_SECRET` | none | Yes | Session-signing secret for the dashboard's NextAuth layer. |
-| `REPORTMATE_TAG` | `latest` | No | Image tag for both `ghcr.io/reportmate/web` and `ghcr.io/reportmate/reportmate-api`. Pin it for reproducible deploys. See [[Upgrading]]. |
+| `REPORTMATE_TAG` | `latest` | No | Image tag for both `ghcr.io/reportmate/web` and `ghcr.io/reportmate/reportmate-api`. `latest` is the only tag both images carry; to pin versions, edit the `image:` lines. See [[Upgrading]]. |
 | `DEMO_MODE` | `true` | No | Passed to `web` as `NEXT_PUBLIC_DEMO_MODE`. `true` bypasses sign-in and makes settings read-only. |
 | `PUBLIC_URL` | `http://localhost:3000` | No | The dashboard's public origin. Passed to `api` as `CORS_ORIGINS`, so it decides which browser origin may call the API cross-origin. |
 | `PUBLIC_API_URL` | `http://localhost:8000` | No | The API's public origin. Passed to `web` as `NEXT_PUBLIC_API_BASE_URL` for browser-side calls. |
@@ -54,6 +54,30 @@ The dashboard image also reads `AUTH_PROVIDERS`, `DEFAULT_AUTH_PROVIDER`,
 outside what this repo configures; see
 [reportmate-app-web](https://github.com/reportmate/reportmate-app-web) for their
 semantics.
+
+## Kiosk displays
+
+The dashboard supports wall displays that stay signed in without a person's
+account. It reads `KIOSK_TOKENS`: a comma-separated list of `label:token` or
+bare `token` entries, each token at least 16 characters. Opening
+`/kiosk?token=<token>` on the dashboard exchanges a listed token for a
+read-only viewer session and redirects to the kiosk home page set in Settings
+(or to an explicit `&next=<path>`). Removing a token from the list ends that
+display's session. The route needs `NEXTAUTH_SECRET`, which the stack already
+sets.
+
+`KIOSK_TOKENS` is not in `.env.example` or `docker-compose.yml`. Add it to the
+`web` service's `environment:` block and to `.env` to use kiosk displays.
+
+## Optional API settings
+
+The API image reads further optional variables that this stack leaves at their
+image defaults, including `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_IP_PER_MINUTE`,
+`DB_POOL_MIN`, `DB_POOL_MAX`, `MAX_DECOMPRESSED_BODY_BYTES`,
+`INGEST_FAILURES_RETENTION_DAYS`, `OIDC_JWKS_URI` and `OIDC_ROLE_SCOPE_MAP`. Add
+any of them to the `api` service's `environment:` block to change them; see
+[reportmate-api](https://github.com/reportmate/reportmate-api) for their
+meaning and defaults.
 
 ## Caveat: `NEXT_PUBLIC_*` is partly baked at build time
 

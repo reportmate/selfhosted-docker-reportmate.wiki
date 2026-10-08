@@ -20,7 +20,8 @@ unit that starts them.
 | Mode | headless |
 
 Two variables are exposed: `reportmate_tag` (default `latest`), passed to the
-provisioning script as `REPORTMATE_TAG`, and `iso_url`.
+provisioning script as `REPORTMATE_TAG`, and `iso_url`. The SSH timeout is
+`20m`, and the build shuts the VM down with `sudo shutdown -P now`.
 
 The build copies the whole repo to `/tmp/reportmate`, then runs
 `packer/setup.sh`.
@@ -34,11 +35,10 @@ packer init packer/reportmate.pkr.hcl
 packer build packer/reportmate.pkr.hcl
 ```
 
-To pin the application version into the image:
-
-```
-packer build -var reportmate_tag=2026.06.0 packer/reportmate.pkr.hcl
-```
+`reportmate_tag` reaches `setup.sh` as the `REPORTMATE_TAG` environment
+variable, but neither `setup.sh` nor `first-boot.sh` writes it into `.env`, so
+the appliance runs `latest` unless the `.env` or `docker-compose.yml` you ship
+pins the image tags. See [[Upgrading]] for the tags each image carries.
 
 ## What `setup.sh` does
 
