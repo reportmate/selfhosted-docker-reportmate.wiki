@@ -39,17 +39,17 @@ modules instead of this repo.
 
 ## Other ReportMate repos
 
-| Repo | What it is |
+| Repo wiki | What it is |
 |---|---|
-| [reportmate-api](https://github.com/reportmate/reportmate-api) | FastAPI ingest + query backend |
-| [reportmate-app-web](https://github.com/reportmate/reportmate-app-web) | Next.js dashboard |
-| [reportmate-client-win](https://github.com/reportmate/reportmate-client-win) | Windows agent (C# / .NET) |
-| [reportmate-client-mac](https://github.com/reportmate/reportmate-client-mac) | macOS agent |
-| [reportmate-cli](https://github.com/reportmate/reportmate-cli) | Cross-platform admin CLI |
-| [reportmate-mcp](https://github.com/reportmate/reportmate-mcp) | MCP server exposing the fleet to AI agents |
-| [terraform-azurerm-reportmate](https://github.com/reportmate/terraform-azurerm-reportmate) | Azure deployment module |
-| [terraform-aws-reportmate](https://github.com/reportmate/terraform-aws-reportmate) | AWS deployment module |
-| [reportmate-website](https://github.com/reportmate/reportmate-website) | Marketing site, reportmate.app |
+| [reportmate-api](https://github.com/reportmate/reportmate-api/wiki) | FastAPI ingest + query backend |
+| [reportmate-app-web](https://github.com/reportmate/reportmate-app-web/wiki) | Next.js dashboard |
+| [reportmate-client-win](https://github.com/reportmate/reportmate-client-win/wiki) | Windows agent (C# / .NET) |
+| [reportmate-client-mac](https://github.com/reportmate/reportmate-client-mac/wiki) | macOS agent |
+| [reportmate-cli](https://github.com/reportmate/reportmate-cli/wiki) | Cross-platform admin CLI |
+| [reportmate-mcp](https://github.com/reportmate/reportmate-mcp/wiki) | MCP server exposing the fleet to AI agents |
+| [terraform-azurerm-reportmate](https://github.com/reportmate/terraform-azurerm-reportmate/wiki) | Azure deployment module |
+| [terraform-aws-reportmate](https://github.com/reportmate/terraform-aws-reportmate/wiki) | AWS deployment module |
+| [reportmate-website](https://github.com/reportmate/reportmate-website/wiki) | Marketing site, reportmate.app |
 
 ## Licensing
 

@@ -10,7 +10,7 @@ guidance for putting your own front door in front of it.
 | Origin | Service | Notes |
 |---|---|---|
 | `http://<host>:3000` | `web` | The dashboard; what people open in a browser |
-| `http://<host>:8000` | `api` | What agents post to, and what the browser calls for data |
+| `http://<host>:8000` | `api` | What agents post to; the dashboard reaches it internally at `http://api:8000` |
 | — | `postgres` | Port not published; reachable only inside the `reportmate` network |
 
 Both published ports bind to all host interfaces. If the host is reachable from
@@ -25,22 +25,19 @@ example `https://reportmate.example.com` for the dashboard and
 `https://api.reportmate.example.com` for the API. Caddy, nginx, Traefik, or a
 cloud load balancer all work; the repo takes no position.
 
-Then reflect those origins back into the stack, because two variables exist
-precisely for this:
+Then reflect those origins back into the stack:
 
 ```
 PUBLIC_URL=https://reportmate.example.com
 PUBLIC_API_URL=https://api.reportmate.example.com
 ```
 
-`PUBLIC_URL` becomes the API's `CORS_ORIGINS`, so the dashboard origin is
-allowed to call the API from a browser. `PUBLIC_API_URL` becomes the
-dashboard's `NEXT_PUBLIC_API_BASE_URL`, so browser-side calls go to the public
-API name instead of `localhost`. Getting one of these wrong is the usual cause
-of a dashboard that loads but shows no data — see [[Troubleshooting]].
-
-Server-side dashboard calls are unaffected: `API_BASE_URL` is fixed to
-`http://api:8000` and stays inside the Compose network.
+`PUBLIC_URL` becomes the API's `CORS_ORIGINS`. `PUBLIC_API_URL` becomes the
+dashboard's `NEXT_PUBLIC_API_BASE_URL`, which the dashboard reads only as a
+fallback. Neither affects how the dashboard reaches the API: the browser calls
+the dashboard's own routes, and those call `API_BASE_URL`, fixed to
+`http://api:8000` inside the Compose network. The API's public name matters to
+agents, not to the dashboard.
 
 ## Stop publishing to the world
 

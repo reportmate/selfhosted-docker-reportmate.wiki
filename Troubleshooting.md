@@ -43,21 +43,17 @@ also works and destroys all data.
 
 ## Dashboard loads but every panel is empty
 
-The page is server-rendered fine, so `web` reaches `api` at `http://api:8000`
-internally. What has failed is the browser's own call to the API. Two causes:
+The browser calls the dashboard's own routes, and the dashboard calls the API
+server-side at `http://api:8000`, so an empty dashboard is a `web` to `api`
+problem, not a browser or CORS one. Check, in order:
 
-- `PUBLIC_API_URL` still points at `http://localhost:8000` while you are
-  browsing from another machine. The browser resolves `localhost` as itself.
-- `PUBLIC_URL` does not match the origin you are actually browsing, so the API
-  rejects the request on CORS. `PUBLIC_URL` is what becomes `CORS_ORIGINS`.
+- The API is up and healthy: `curl http://localhost:8000/api/v1/health`.
+- `API_INTERNAL_SECRET` matches on both containers (see below).
+- The `web` log shows the failing request:
 
-Set both to the real public origins and recreate the containers. See
-[[TLS and Reverse Proxy]].
-
-Note the build-time caveat in [[Configuration]]: `NEXT_PUBLIC_*` values are
-partly compiled into the browser bundle when the image is built, so a stale API
-URL can survive an `.env` change. Serving the API at the origin the image
-expects, via a proxy, is more reliable than chasing the variable.
+```
+docker compose logs -f web
+```
 
 ## Tables missing, or `relation "devices" does not exist`
 
@@ -112,13 +108,11 @@ both:
 docker compose up -d --force-recreate api web
 ```
 
-## Settings page is read-only, sign-in never appears
+## Sign-in page appears even though `DEMO_MODE=true`
 
-That is demo mode. `.env.example` ships `DEMO_MODE=true`, which reaches the
-dashboard as `NEXT_PUBLIC_DEMO_MODE` and bypasses authentication. Set
-`DEMO_MODE=false` and supply the Entra ID variables — setting it to `false`
-without an identity provider configured leaves you with no way to sign in. See
-[[Configuration]].
+The published `ghcr.io/reportmate/web` image has demo mode compiled off, so
+`DEMO_MODE` in `.env` has no effect. Configure an identity provider, or build a
+demo-mode dashboard image. See [[Configuration]].
 
 ## `api` never starts, `postgres` sits at "starting"
 

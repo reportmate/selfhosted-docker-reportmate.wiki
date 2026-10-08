@@ -17,9 +17,9 @@ and prints the message shown if it is empty or missing.
 | `REPORTMATE_PASSPHRASE` | none | Yes | Passphrase agents present when posting data. Set on both `api` and `web`. The API accepts a comma-separated list here, which is how you rotate without downtime. |
 | `NEXTAUTH_SECRET` | none | Yes | Session-signing secret for the dashboard's NextAuth layer. |
 | `REPORTMATE_TAG` | `latest` | No | Image tag for both `ghcr.io/reportmate/web` and `ghcr.io/reportmate/reportmate-api`. `latest` is the only tag both images carry; to pin versions, edit the `image:` lines. See [[Upgrading]]. |
-| `DEMO_MODE` | `true` | No | Passed to `web` as `NEXT_PUBLIC_DEMO_MODE`. `true` bypasses sign-in and makes settings read-only. |
+| `DEMO_MODE` | `true` | No | Passed to `web` as `NEXT_PUBLIC_DEMO_MODE`. Has no effect on the published `web` image, which has demo mode compiled off; see [Demo mode is fixed at build time](#demo-mode-is-fixed-at-build-time). |
 | `PUBLIC_URL` | `http://localhost:3000` | No | The dashboard's public origin. Passed to `api` as `CORS_ORIGINS`, so it decides which browser origin may call the API cross-origin. |
-| `PUBLIC_API_URL` | `http://localhost:8000` | No | The API's public origin. Passed to `web` as `NEXT_PUBLIC_API_BASE_URL` for browser-side calls. |
+| `PUBLIC_API_URL` | `http://localhost:8000` | No | The API's public origin. Passed to `web` as `NEXT_PUBLIC_API_BASE_URL`. The dashboard reads that only as a fallback when `API_BASE_URL` is empty, which this stack never leaves it, so in practice it changes nothing. |
 
 ## Values fixed in the Compose file
 
@@ -37,8 +37,8 @@ change one, edit the Compose file.
 
 ## Enabling real sign-in
 
-Setting `DEMO_MODE=false` alone leaves the dashboard with no identity provider
-configured. The Entra ID variables are read by the dashboard image but are
+The published dashboard always requires sign-in, and nothing in this stack
+configures an identity provider for it. The Entra ID variables are read by the dashboard image but are
 **not** present in `.env.example` or in `docker-compose.yml` — you add them to
 the `web` service's `environment:` block (and to `.env`) yourself:
 
@@ -79,16 +79,26 @@ any of them to the `api` service's `environment:` block to change them; see
 [reportmate-api](https://github.com/reportmate/reportmate-api) for their
 meaning and defaults.
 
-## Caveat: `NEXT_PUBLIC_*` is partly baked at build time
+## Demo mode is fixed at build time
 
-Next.js inlines `NEXT_PUBLIC_*` references into the client bundle when the
-image is built, and the published `web` image sets build-time defaults for
-`NEXT_PUBLIC_API_BASE_URL` and `NEXT_PUBLIC_DEMO_MODE`. Setting `PUBLIC_API_URL`
-or `DEMO_MODE` in `.env` reliably changes what server-side code in the container
-sees; it does not rewrite values already compiled into browser bundles. If a
-browser-side call still goes to the wrong host after you change
-`PUBLIC_API_URL`, that is why — front the API at the expected origin with a
-reverse proxy instead of fighting it. See [[TLS and Reverse Proxy]].
+Next.js compiles `NEXT_PUBLIC_*` references into the application when the image
+is built, on the server as well as in the browser bundle. The published
+`ghcr.io/reportmate/web` image is built from the
+[reportmate-app-web](https://github.com/reportmate/reportmate-app-web)
+`Dockerfile` with its default `NEXT_PUBLIC_DEMO_MODE=false`, so the sign-in
+check and the read-only settings guard are compiled with demo mode off.
+Setting `DEMO_MODE` in `.env` cannot turn it back on.
+
+To evaluate without an identity provider, build the dashboard image yourself
+with demo mode on. From a clone of `reportmate-app-web`:
+
+```
+docker build --build-arg NEXT_PUBLIC_DEMO_MODE=true -t reportmate-web:demo .
+```
+
+Then point the `web` service's `image:` line in `docker-compose.yml` at
+`reportmate-web:demo`. A demo-mode dashboard skips sign-in entirely and refuses
+settings writes, so keep it off any network you do not control.
 
 ## Secret generation
 

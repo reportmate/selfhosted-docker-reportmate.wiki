@@ -55,16 +55,19 @@ Health endpoints are under `/api/v1/`: `health`, `health/live`, and
 `health/ready`. The image also carries its own container healthcheck against
 `/api/v1/health`, though the Compose file does not depend on it.
 
-`CORS_ORIGINS` is set from `PUBLIC_URL`, so browsers only get cross-origin
-access to the API from the dashboard origin you declare.
+`CORS_ORIGINS` is set from `PUBLIC_URL`, so the only browser origin allowed
+cross-origin access to the API is the one you declare. The bundled dashboard
+does not need it, because it reaches the API server-side.
 
 Port 8000 is published on the host because endpoints post to it directly.
 
 ### web
 
-Given `API_BASE_URL=http://api:8000` for server-side calls, which stays inside
-the Compose network, and `NEXT_PUBLIC_API_BASE_URL` from `PUBLIC_API_URL` for
-anything the browser calls. It shares `API_INTERNAL_SECRET` with the API to
+The browser only talks to the dashboard's own same-origin routes (`/api/...`
+on port 3000); those route handlers call the API at
+`API_BASE_URL=http://api:8000`, which stays inside the Compose network.
+`NEXT_PUBLIC_API_BASE_URL` is set from `PUBLIC_API_URL` but is read only as a
+fallback when `API_BASE_URL` is empty. It shares `API_INTERNAL_SECRET` with the API to
 authenticate its own server-side requests, and holds `NEXTAUTH_SECRET` for
 session signing.
 

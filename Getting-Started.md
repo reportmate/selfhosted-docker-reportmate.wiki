@@ -59,15 +59,18 @@ Open the dashboard at `http://localhost:3000`.
 
 ## 4. Sign-in
 
-The dashboard starts in demo mode (`DEMO_MODE=true` in `.env.example`), which
-bypasses sign-in and makes settings read-only. That is the fastest way to
-evaluate the stack, and it is not appropriate for anything reachable beyond
-your workstation.
+`.env.example` sets `DEMO_MODE=true`, which reaches the dashboard as
+`NEXT_PUBLIC_DEMO_MODE`. The published `ghcr.io/reportmate/web` image is built
+with `NEXT_PUBLIC_DEMO_MODE=false`, and Next.js compiles that value into the
+image, so the runtime setting has no effect: the published dashboard always
+asks for sign-in, and sign-in cannot complete until you configure an identity
+provider.
 
-For real sign-in, set `DEMO_MODE=false` and supply the Microsoft Entra ID
-variables to the `web` service. Those variables are not in `.env.example` or in
-the Compose file — you add them to the `web` service's `environment:` block
-yourself. See [[Configuration]].
+Supply the Microsoft Entra ID variables to the `web` service to sign in. Those
+variables are not in `.env.example` or in the Compose file — you add them to the
+`web` service's `environment:` block yourself. To evaluate without an identity
+provider, build a demo-mode dashboard image instead. Both are covered in
+[[Configuration]].
 
 ## 5. Point clients at it
 
