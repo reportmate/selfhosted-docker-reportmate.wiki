@@ -48,7 +48,7 @@ for the Postgres healthcheck to pass before it starts.
 docker compose ps
 ```
 
-All three services should be `running`, with `postgres` marked healthy. Then
+All four services should be `running`, with `postgres` marked healthy. Then
 check the API:
 
 ```
@@ -59,17 +59,13 @@ Open the dashboard at `http://localhost:3000`.
 
 ## 4. Sign-in
 
-`.env.example` sets `DEMO_MODE=true`, which reaches the dashboard as
-`NEXT_PUBLIC_DEMO_MODE`. The published `ghcr.io/reportmate/web` image is built
-with `NEXT_PUBLIC_DEMO_MODE=false`, and Next.js compiles that value into the
-image, so the runtime setting has no effect: the published dashboard always
-asks for sign-in, and sign-in cannot complete until you configure an identity
-provider.
+`.env.example` sets `DEMO_MODE=true`, which is also the default when it is
+unset. The dashboard opens without sign-in and settings are read-only, so keep it
+off any network you do not control.
 
-Supply the Microsoft Entra ID variables to the `web` service to sign in. Those
-variables are not in `.env.example` or in the Compose file — you add them to the
-`web` service's `environment:` block yourself. To evaluate without an identity
-provider, build a demo-mode dashboard image instead. Both are covered in
+For real sign-in, set `DEMO_MODE=false` in `.env`, add the Microsoft Entra ID
+variables to the `web` service's `environment:` block (they are not in
+`.env.example` or in the Compose file), and run `docker compose up -d`. See
 [[Configuration]].
 
 ## 5. Point clients at it
@@ -92,5 +88,6 @@ This deletes the database volume and all ingested data:
 docker compose down -v
 ```
 
-Because `schema/init.sql` runs only when the data directory is empty, removing
-the volume is also how you force the bundled schema to be re-applied.
+Postgres runs `schema/init.sql` by itself only when the data directory is empty.
+To apply a newer version of the file to a database you want to keep, see
+[[Upgrading]].

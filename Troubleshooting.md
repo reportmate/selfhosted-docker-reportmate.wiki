@@ -25,12 +25,19 @@ names whichever one is empty. You are either missing `.env` entirely (`cp
 .env.example .env`) or running `docker compose` from a directory other than the
 one holding `.env`.
 
-## `api` restarts in a loop with a Postgres authentication failure
+## `api` runs but reports Postgres authentication failures
 
 The password in `DATABASE_URL` is built from `DB_PASSWORD`, but
 `POSTGRES_PASSWORD` only takes effect when Postgres initialises an empty data
 directory. Changing `DB_PASSWORD` in `.env` after the first start leaves the
-volume holding the old password, and the API can no longer connect.
+volume holding the old password, and the API can no longer connect. A failed
+startup migration is logged and does not stop the API, so look in the log and at
+the health endpoint:
+
+```
+docker compose logs api
+curl http://localhost:8000/api/v1/health
+```
 
 Either put the original password back in `.env`, or change it inside Postgres:
 
@@ -73,22 +80,18 @@ If the tables are genuinely absent and there is no data to lose,
 script. If there is data, apply the file by hand instead:
 
 ```
-docker compose exec -T postgres psql -U reportmate -d reportmate < schema/init.sql
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U reportmate -d reportmate < schema/init.sql
 ```
 
-Its tables, indexes, and columns all use `IF NOT EXISTS`, so re-running is safe
-for those. The `CREATE TRIGGER` statements near the end do not — Postgres has
-no `IF NOT EXISTS` for triggers — so on a database that already has them you
-will see `trigger "update_devices_updated_at" for relation "devices" already
-exists` and the script stops there. Drop the existing triggers first, or run
-the file in pieces.
+Every statement in the file is idempotent, so re-running it is safe.
 
 ## Agents get 401 / 403 posting to the API
 
 The passphrase the agent sends must be one of the values in
 `REPORTMATE_PASSPHRASE`. The API accepts a comma-separated list there, so
-during rotation keep the old value in the list until every endpoint has the new
-one.
+during rotation put the new value first and keep the old one after it until every
+endpoint has the new one. Clients still using a later entry are logged with
+`[ROTATION]`.
 
 Check what the running container actually has, rather than what you think you
 put in `.env`:
@@ -110,9 +113,10 @@ docker compose up -d --force-recreate api web
 
 ## Sign-in page appears even though `DEMO_MODE=true`
 
-The published `ghcr.io/reportmate/web` image has demo mode compiled off, so
-`DEMO_MODE` in `.env` has no effect. Configure an identity provider, or build a
-demo-mode dashboard image. See [[Configuration]].
+The `web` container reads `DEMO_MODE` when it starts. After editing `.env`, run
+`docker compose up -d` so it is recreated. A dashboard image built before the
+value was read at runtime, such as an older pinned tag, ignores it; move to a
+newer image. See [[Configuration]].
 
 ## `api` never starts, `postgres` sits at "starting"
 
@@ -134,7 +138,7 @@ ends the build and the failing line is in the output. The usual causes are no
 network from the build VM when adding the Docker apt repository, or no KVM on
 the build host (the `qemu` source sets `accelerator = "kvm"`).
 
-CI runs `shellcheck --severity=error packer/setup.sh`, `packer validate`, and
+CI runs `shellcheck --severity=error packer/setup.sh scripts/maintenance.sh`, `packer validate`, and
 `docker compose config --quiet`, so syntax problems in a pull request are
 caught before this point.
 

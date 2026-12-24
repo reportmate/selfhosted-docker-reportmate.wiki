@@ -1,9 +1,11 @@
 # Backup and Restore
 
-**This repo ships no backup mechanism.** There is no backup service in
-`docker-compose.yml`, no scheduled job, no dump script, and no retention
-setting anywhere in the repo. What follows is operator guidance built only on
-what the Compose file actually creates.
+**This repo ships no backup job and no dump script.** It does ship a
+`maintenance` service that permanently deletes events older than
+`EVENT_RETENTION_DAYS` (default 30) every day at 02:00 UTC, so take a dump first
+if you need older events. The API also deletes events older than 30 days on its
+own. What follows is operator guidance built only on what the Compose file
+actually creates.
 
 ## What state exists
 
@@ -62,6 +64,13 @@ Wait for it to report healthy in `docker compose ps`, then load the dump:
 docker compose exec -T postgres pg_restore -U reportmate -d reportmate --clean --if-exists < reportmate-2026-06-01.dump
 ```
 
+After restoring an older dump, apply `schema/init.sql` again before starting
+`api` (see [[Upgrading]]):
+
+```
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U reportmate -d reportmate < schema/init.sql
+```
+
 Then start the rest:
 
 ```
@@ -70,9 +79,9 @@ docker compose up -d
 
 ## Restoring onto a different tag
 
-The API applies its own migrations and index/settings creation at startup, so
-restoring an older dump under a newer image tag is the expected upgrade path
-rather than a special case. Restoring a *newer* dump under an *older* image is
+Restoring an older dump under a newer image tag works once `schema/init.sql` has
+been applied to the restored database: the API migrates only its own tables, at
+startup. Restoring a *newer* dump under an *older* image is
 not supported — migrations do not run backwards. See [[Upgrading]].
 
 ## Volume snapshots

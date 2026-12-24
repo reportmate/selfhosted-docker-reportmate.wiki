@@ -9,10 +9,11 @@ is `reportmate_reportmate`.
 | Service | Image | Published ports | Volumes | Depends on | Purpose |
 |---|---|---|---|---|---|
 | `postgres` | `postgres:16-alpine` | none | `postgres_data:/var/lib/postgresql/data`, `./schema/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro` | — | Stores devices, events, and one table per client module |
-| `api` | `ghcr.io/reportmate/reportmate-api:${REPORTMATE_TAG:-latest}` | `8000:8000` | none | `postgres` (`condition: service_healthy`) | FastAPI ingest and query backend; the only service that talks to Postgres |
+| `api` | `ghcr.io/reportmate/reportmate-api:${REPORTMATE_TAG:-latest}` | `8000:8000` | none | `postgres` (`condition: service_healthy`) | FastAPI ingest and query backend; the only service that serves the dashboard and agents from Postgres |
 | `web` | `ghcr.io/reportmate/web:${REPORTMATE_TAG:-latest}` | `3000:3000` | none | `api` (start order only) | Next.js dashboard; reads the API over the internal network at `http://api:8000` |
+| `maintenance` | `postgres:16-alpine` | none | `./scripts/maintenance.sh:/usr/local/bin/maintenance.sh:ro` | `postgres` (`condition: service_healthy`) | Deletes old events nightly |
 
-All three set `restart: unless-stopped` and join the single user-defined bridge
+All four set `restart: unless-stopped` and join the single user-defined bridge
 network `reportmate`.
 
 ## Notes on each service
@@ -23,10 +24,12 @@ Initialised with database `reportmate`, user `reportmate`, and password
 `DB_PASSWORD`. It is the only service with a healthcheck:
 
 ```
-pg_isready -U reportmate -d reportmate
+pg_isready -h 127.0.0.1 -U reportmate -d reportmate
 ```
 
-Run every 10s, 5s timeout, 5 retries. `api` blocks until this passes.
+Run every 10s, 5s timeout, 5 retries. `api` and `maintenance` block until this
+passes. The probe uses TCP so that it does not report ready while
+`schema/init.sql` is still running on a new volume.
 
 The port is deliberately not published. Postgres is reachable only from other
 containers on the `reportmate` network, at `postgres:5432`. To use `psql` from
@@ -34,16 +37,13 @@ the host, exec into the container rather than publishing 5432.
 
 `schema/init.sql` is mounted read-only into the standard Postgres init
 directory, so it runs **only when the data directory is empty** — that is, on
-the very first start, or after `docker compose down -v`. It creates the device
-and event tables, one table per client module (`applications`, `displays`,
-`hardware`, `identity`, `installs`, `inventory`, `management`, `network`,
-`printers`, `profiles`, `security`, `system`), the business-unit and
-machine-group tables, `app_settings`, supporting indexes including GIN indexes
-on each module's JSONB payload, and `updated_at` triggers. It also adds the
-`archived` / `archived_at` soft-delete columns to `devices`.
-
-The file is consolidated from the `terraform-azurerm-reportmate` migrations, so
-this repo and the Terraform modules provision the same shape.
+the very first start, or after `docker compose down -v`. To apply a newer
+version to an existing database, run it by hand (see [[Upgrading]]). It creates
+`devices`, `events`, one table per collection module (`applications`,
+`displays`, `hardware`, `identity`, `installs`, `inventory`, `management`,
+`network`, `peripherals`, `printers`, `profiles`, `security`, `system`) and
+`updated_at` triggers. The API creates its own tables (including
+`app_settings`) and performance indexes with Alembic at startup.
 
 ### api
 
@@ -74,6 +74,26 @@ session signing.
 `depends_on: [api]` here is ordering only — there is no condition attached, so
 `web` can start before the API is answering requests. Expect the first few
 dashboard loads after `up` to show API errors until the API is ready.
+
+### maintenance
+
+Runs `scripts/maintenance.sh`, which every day at 02:00 UTC permanently deletes
+events older than `EVENT_RETENTION_DAYS` (default 30). It publishes no ports,
+has a read-only root filesystem and runs as the `postgres` user.
+`MAINTENANCE_ENABLED=false` turns its deletion off, but the API also deletes
+events older than 30 days on its own.
+
+Run it now:
+
+```
+docker compose exec maintenance sh /usr/local/bin/maintenance.sh run
+```
+
+See what it did:
+
+```
+docker compose logs maintenance
+```
 
 ## What is not here
 

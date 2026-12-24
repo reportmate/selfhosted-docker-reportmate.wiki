@@ -12,12 +12,14 @@ and prints the message shown if it is empty or missing.
 
 | Variable | Default | Required | Effect |
 |---|---|---|---|
-| `DB_PASSWORD` | none | Yes | Password for the `reportmate` Postgres role. Used twice: as `POSTGRES_PASSWORD` on `postgres`, and inside the `DATABASE_URL` given to `api`. Changing it after first start does not change the password already stored in the volume. |
+| `DB_PASSWORD` | none | Yes | Password for the `reportmate` Postgres role. Used three times: as `POSTGRES_PASSWORD` on `postgres`, inside the `DATABASE_URL` given to `api`, and as `PGPASSWORD` on `maintenance`. Changing it after first start does not change the password already stored in the volume. |
 | `API_INTERNAL_SECRET` | none | Yes | Shared secret the dashboard sends to the API to authenticate its own server-side calls. Set on both `api` and `web` from this one value; they must match. |
-| `REPORTMATE_PASSPHRASE` | none | Yes | Passphrase agents present when posting data. Set on both `api` and `web`. The API accepts a comma-separated list here, which is how you rotate without downtime. |
+| `REPORTMATE_PASSPHRASE` | none | Yes | Passphrase agents present when posting data. Set on both `api` and `web`. The API accepts a comma-separated list here, which is how you rotate without downtime. Order matters: the first entry is the current passphrase, and later ones are still accepted but logged with `[ROTATION]`. |
 | `NEXTAUTH_SECRET` | none | Yes | Session-signing secret for the dashboard's NextAuth layer. |
 | `REPORTMATE_TAG` | `latest` | No | Image tag for both `ghcr.io/reportmate/web` and `ghcr.io/reportmate/reportmate-api`. `latest` is the only tag both images carry; to pin versions, edit the `image:` lines. See [[Upgrading]]. |
-| `DEMO_MODE` | `true` | No | Passed to `web` as `NEXT_PUBLIC_DEMO_MODE`. Has no effect on the published `web` image, which has demo mode compiled off; see [Demo mode is fixed at build time](#demo-mode-is-fixed-at-build-time). |
+| `DEMO_MODE` | `true` | No | Passed to `web` as `DEMO_MODE`. `true` bypasses sign-in and makes settings read-only; see [Demo mode](#demo-mode). |
+| `MAINTENANCE_ENABLED` | `true` | No | Anything other than `true` turns off the nightly event deletion by `maintenance`. |
+| `EVENT_RETENTION_DAYS` | `30` | No | `maintenance` deletes events older than this; whole number, 1 or more. Values above 30 do not stop the API's own 30-day purge. |
 | `PUBLIC_URL` | `http://localhost:3000` | No | The dashboard's public origin. Passed to `api` as `CORS_ORIGINS`, so it decides which browser origin may call the API cross-origin. |
 | `PUBLIC_API_URL` | `http://localhost:8000` | No | The API's public origin. Passed to `web` as `NEXT_PUBLIC_API_BASE_URL`. The dashboard reads that only as a fallback when `API_BASE_URL` is empty, which this stack never leaves it, so in practice it changes nothing. |
 
@@ -37,8 +39,9 @@ change one, edit the Compose file.
 
 ## Enabling real sign-in
 
-The published dashboard always requires sign-in, and nothing in this stack
-configures an identity provider for it. The Entra ID variables are read by the dashboard image but are
+Nothing in this stack configures an identity provider. For real sign-in, set
+`DEMO_MODE=false` in `.env`, add the variables below, and run
+`docker compose up -d`. The Entra ID variables are read by the dashboard image but are
 **not** present in `.env.example` or in `docker-compose.yml` — you add them to
 the `web` service's `environment:` block (and to `.env`) yourself:
 
@@ -48,6 +51,11 @@ the `web` service's `environment:` block (and to `.env`) yourself:
 | `AZURE_AD_CLIENT_SECRET` | Client secret for that registration |
 | `AZURE_AD_TENANT_ID` | Directory (tenant) id |
 | `NEXTAUTH_URL` | The dashboard's own public URL, e.g. `https://reportmate.example.com`. NextAuth builds callback URLs from this, so it must match the redirect URI on the app registration. |
+
+Signing in does not by itself allow changing settings. Settings stay read-only
+unless the Entra app registration defines an app role with the value `admin` and
+it is assigned to the user. A user must sign out and back in after being
+assigned.
 
 The dashboard image also reads `AUTH_PROVIDERS`, `DEFAULT_AUTH_PROVIDER`,
 `ALLOWED_DOMAINS`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Those are
@@ -79,26 +87,17 @@ any of them to the `api` service's `environment:` block to change them; see
 [reportmate-api](https://github.com/reportmate/reportmate-api) for their
 meaning and defaults.
 
-## Demo mode is fixed at build time
+## Demo mode
 
-Next.js compiles `NEXT_PUBLIC_*` references into the application when the image
-is built, on the server as well as in the browser bundle. The published
-`ghcr.io/reportmate/web` image is built from the
-[reportmate-app-web](https://github.com/reportmate/reportmate-app-web)
-`Dockerfile` with its default `NEXT_PUBLIC_DEMO_MODE=false`, so the sign-in
-check and the read-only settings guard are compiled with demo mode off.
-Setting `DEMO_MODE` in `.env` cannot turn it back on.
+`DEMO_MODE` defaults to `true`, both in `.env.example` and in the Compose file
+when unset. Sign-in is bypassed and settings are read-only, so anyone who can
+reach port 3000 can read the dashboard. Keep a demo-mode dashboard off any
+network you do not control.
 
-To evaluate without an identity provider, build the dashboard image yourself
-with demo mode on. From a clone of `reportmate-app-web`:
-
-```
-docker build --build-arg NEXT_PUBLIC_DEMO_MODE=true -t reportmate-web:demo .
-```
-
-Then point the `web` service's `image:` line in `docker-compose.yml` at
-`reportmate-web:demo`. A demo-mode dashboard skips sign-in entirely and refuses
-settings writes, so keep it off any network you do not control.
+The value is read when the container starts, so no image rebuild is needed.
+After changing it, run `docker compose up -d`. Dashboard images built before it
+was read at runtime, such as an older pinned tag, ignore it and always require
+sign-in.
 
 ## Secret generation
 

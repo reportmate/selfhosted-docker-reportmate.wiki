@@ -17,6 +17,10 @@ Both published ports bind to all host interfaces. If the host is reachable from
 anything you do not control, treat the stack as exposed until you have a proxy
 and a firewall in front of it.
 
+`DEMO_MODE` defaults to `true`, which leaves the published dashboard with no
+sign-in. Set it to `false` and configure sign-in (see [[Configuration]]) before
+exposing port 3000; a TLS proxy alone does not add authentication.
+
 ## The shape to aim for
 
 Terminate TLS in a proxy on the same host, forward to the two ports on
